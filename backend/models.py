@@ -1,3 +1,208 @@
+from django.contrib.auth.models import User
 from django.db import models
 
-# Create your models here.
+
+class Shop(models.Model):
+    """Магазин (поставщик), через который продаются товары."""
+    name = models.CharField(max_length=100, verbose_name='Название')
+    url = models.URLField(null=True, blank=True, verbose_name='Ссылка на прайс')
+    # Поставщик может включать/отключать приём заказов
+    state = models.BooleanField(default=True, verbose_name='Приём заказов')
+
+    class Meta:
+        verbose_name = 'Магазин'
+        verbose_name_plural = 'Магазины'
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
+class Category(models.Model):
+    """Категория товаров. Одна категория может быть у нескольких магазинов."""
+    name = models.CharField(max_length=100, verbose_name='Название')
+    shops = models.ManyToManyField(Shop, related_name='categories', verbose_name='Магазины')
+
+    class Meta:
+        verbose_name = 'Категория'
+        verbose_name_plural = 'Категории'
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
+class Product(models.Model):
+    """Товар (карточка товара без привязки к магазину)."""
+    name = models.CharField(max_length=255, verbose_name='Наименование')
+    category = models.ForeignKey(
+        Category, on_delete=models.CASCADE, related_name='products', verbose_name='Категория'
+    )
+    # Артикул из файла импорта (например, apple/iphone/xs-max)
+    model = models.CharField(max_length=255, blank=True, verbose_name='Артикул')
+    # Внешний ID из файла импорта — для идемпотентности
+    external_id = models.PositiveIntegerField(unique=True, null=True, blank=True, verbose_name='Внешний ID')
+    # Картинка (если появится — поле уже есть)
+    image = models.ImageField(upload_to='products/', null=True, blank=True, verbose_name='Изображение')
+
+    class Meta:
+        verbose_name = 'Товар'
+        verbose_name_plural = 'Товары'
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
+class ProductInfo(models.Model):
+    """
+    Конкретное предложение товара от конкретного магазина.
+    Один и тот же Product может продаваться в нескольких Shop с разной ценой.
+    """
+    product = models.ForeignKey(
+        Product, on_delete=models.CASCADE, related_name='product_infos', verbose_name='Товар'
+    )
+    shop = models.ForeignKey(
+        Shop, on_delete=models.CASCADE, related_name='product_infos', verbose_name='Магазин'
+    )
+    price = models.DecimalField(max_digits=10, decimal_places=2, verbose_name='Цена')
+    price_rrc = models.DecimalField(max_digits=10, decimal_places=2, verbose_name='Рекомендованная цена')
+    quantity = models.PositiveIntegerField(default=0, verbose_name='Количество')
+    # Внешний ID позиции из файла импорта (id товара в прайсе магазина)
+    external_id = models.PositiveIntegerField(null=True, blank=True, verbose_name='Внешний ID')
+
+    class Meta:
+        verbose_name = 'Информация о товаре'
+        verbose_name_plural = 'Информация о товарах'
+        # Один товар + один магазин = одна позиция прайса
+        unique_together = ('product', 'shop', 'external_id')
+        ordering = ['product', 'shop']
+
+    def __str__(self):
+        return f'{self.product.name} — {self.shop.name}'
+
+
+class Parameter(models.Model):
+    """Справочник названий характеристик (например, «Цвет», «Диагональ»)."""
+    name = models.CharField(max_length=100, unique=True, verbose_name='Название')
+
+    class Meta:
+        verbose_name = 'Характеристика'
+        verbose_name_plural = 'Характеристики'
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
+class ProductParameter(models.Model):
+    """Значение характеристики для конкретной позиции товара."""
+    product_info = models.ForeignKey(
+        ProductInfo, on_delete=models.CASCADE, related_name='parameters', verbose_name='Позиция'
+    )
+    parameter = models.ForeignKey(
+        Parameter, on_delete=models.CASCADE, related_name='product_parameters', verbose_name='Характеристика'
+    )
+    # Значение храним как строку: в yaml бывают числа, строки, bool
+    value = models.CharField(max_length=255, verbose_name='Значение')
+
+    class Meta:
+        verbose_name = 'Значение характеристики'
+        verbose_name_plural = 'Значения характеристик'
+        unique_together = ('product_info', 'parameter')
+
+    def __str__(self):
+        return f'{self.parameter.name}: {self.value}'
+
+
+class Contact(models.Model):
+    """Контакт пользователя — используется как адрес доставки."""
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='contacts', verbose_name='Пользователь'
+    )
+    last_name = models.CharField(max_length=50, verbose_name='Фамилия')
+    first_name = models.CharField(max_length=50, verbose_name='Имя')
+    middle_name = models.CharField(max_length=50, blank=True, verbose_name='Отчество')
+    email = models.EmailField(verbose_name='Email')
+    phone = models.CharField(max_length=20, verbose_name='Телефон')
+
+    # Адрес разбит по полям согласно спецификации
+    city = models.CharField(max_length=50, verbose_name='Город')
+    street = models.CharField(max_length=100, verbose_name='Улица')
+    house = models.CharField(max_length=20, verbose_name='Дом')
+    building = models.CharField(max_length=20, blank=True, verbose_name='Корпус')
+    structure = models.CharField(max_length=20, blank=True, verbose_name='Строение')
+    apartment = models.CharField(max_length=20, blank=True, verbose_name='Квартира')
+
+    class Meta:
+        verbose_name = 'Контакт'
+        verbose_name_plural = 'Контакты'
+        ordering = ['last_name', 'first_name']
+
+    def __str__(self):
+        return f'{self.last_name} {self.first_name} ({self.city}, {self.street})'
+
+
+class Order(models.Model):
+    """
+    Заказ. Корзина — это Order со статусом 'basket'.
+    При подтверждении заказа статус меняется на 'new' и привязывается контакт.
+    """
+    STATUS_CHOICES = [
+        ('basket', 'Корзина'),
+        ('new', 'Новый'),
+        ('confirmed', 'Подтверждён'),
+        ('assembled', 'Собран'),
+        ('sent', 'Отправлен'),
+        ('delivered', 'Доставлен'),
+        ('canceled', 'Отменён'),
+    ]
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='orders', verbose_name='Пользователь'
+    )
+    contact = models.ForeignKey(
+        Contact, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='orders', verbose_name='Контакт'
+    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='basket', verbose_name='Статус')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Дата создания')
+    updated_at = models.DateTimeField(auto_now=True, verbose_name='Дата обновления')
+
+    class Meta:
+        verbose_name = 'Заказ'
+        verbose_name_plural = 'Заказы'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'Заказ #{self.id} ({self.get_status_display()})'
+
+    @property
+    def total_sum(self):
+        """Сумма всех позиций заказа."""
+        return sum(item.total_price for item in self.items.all())
+
+
+class OrderItem(models.Model):
+    """Позиция заказа: конкретный товар + количество."""
+    order = models.ForeignKey(
+        Order, on_delete=models.CASCADE, related_name='items', verbose_name='Заказ'
+    )
+    product_info = models.ForeignKey(
+        ProductInfo, on_delete=models.CASCADE, related_name='order_items', verbose_name='Позиция товара'
+    )
+    quantity = models.PositiveIntegerField(default=1, verbose_name='Количество')
+
+    class Meta:
+        verbose_name = 'Позиция заказа'
+        verbose_name_plural = 'Позиции заказа'
+        # В одном заказе одна позиция товара = одна строка (количество суммируется)
+        unique_together = ('order', 'product_info')
+
+    def __str__(self):
+        return f'{self.product_info.product.name} × {self.quantity}'
+
+    @property
+    def total_price(self):
+        """Сумма по позиции: цена × количество."""
+        return self.product_info.price * self.quantity
