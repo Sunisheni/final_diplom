@@ -104,7 +104,6 @@ class ProductParameter(models.Model):
     parameter = models.ForeignKey(
         Parameter, on_delete=models.CASCADE, related_name='product_parameters', verbose_name='Характеристика'
     )
-    # Значение храним как строку: в yaml бывают числа, строки, bool
     value = models.CharField(max_length=255, verbose_name='Значение')
 
     class Meta:
