@@ -21,7 +21,7 @@ class Shop(models.Model):
 class Category(models.Model):
     """Категория товаров. Одна категория может быть у нескольких магазинов."""
     name = models.CharField(max_length=100, verbose_name='Название')
-    external_id = models.PositiveIntegerField(unique=True, null=True, blank=True, verbose_name='Внешний ID')
+    external_id = models.BigIntegerField(unique=True, null=True, blank=True, verbose_name='Внешний ID')
     shops = models.ManyToManyField(Shop, related_name='categories', verbose_name='Магазины')
 
     class Meta:
@@ -42,7 +42,7 @@ class Product(models.Model):
     # Артикул из файла импорта (например, apple/iphone/xs-max)
     model = models.CharField(max_length=255, blank=True, verbose_name='Артикул')
     # Внешний ID из файла импорта — для идемпотентности
-    external_id = models.PositiveIntegerField(unique=True, null=True, blank=True, verbose_name='Внешний ID')
+    external_id = models.BigIntegerField(unique=True, null=True, blank=True, verbose_name='Внешний ID')
     # Картинка (если появится — поле уже есть)
     image = models.ImageField(upload_to='products/', null=True, blank=True, verbose_name='Изображение')
 
@@ -70,7 +70,7 @@ class ProductInfo(models.Model):
     price_rrc = models.DecimalField(max_digits=10, decimal_places=2, verbose_name='Рекомендованная цена')
     quantity = models.PositiveIntegerField(default=0, verbose_name='Количество')
     # Внешний ID позиции из файла импорта (id товара в прайсе магазина)
-    external_id = models.PositiveIntegerField(null=True, blank=True, verbose_name='Внешний ID')
+    external_id = models.BigIntegerField(null=True, blank=True, verbose_name='Внешний ID')
 
     class Meta:
         verbose_name = 'Информация о товаре'
