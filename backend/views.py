@@ -4,6 +4,9 @@ from rest_framework.authtoken.models import Token
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework import viewsets, permissions
+from .models import Contact
+from .serializers import ContactSerializer
 
 from .serializers import UserSerializer,LoginSerializer
 
@@ -40,3 +43,16 @@ class LoginView(APIView):
             return Response(serializer.errors, status=status.HTTP_401_UNAUTHORIZED)
 
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class ContactView(viewsets.ModelViewSet):
+    """
+    API для управления контактами пользователя.
+    Автоматически создает эндпоинты: GET, POST, PUT, DELETE.
+    """
+    serializer_class = ContactSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        # Пользователь видит только свои контакты
+        return Contact.objects.filter(user=self.request.user)
