@@ -21,6 +21,7 @@ class Shop(models.Model):
 class Category(models.Model):
     """Категория товаров. Одна категория может быть у нескольких магазинов."""
     name = models.CharField(max_length=100, verbose_name='Название')
+    external_id = models.PositiveIntegerField(unique=True, null=True, blank=True, verbose_name='Внешний ID')
     shops = models.ManyToManyField(Shop, related_name='categories', verbose_name='Магазины')
 
     class Meta:
