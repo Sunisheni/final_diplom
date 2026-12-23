@@ -6,16 +6,21 @@ from rest_framework.authtoken.models import Token
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.decorators import action
 
-from .models import ConfirmEmailToken, Contact, Category, Product, Shop
+from .models import ConfirmEmailToken, Contact, Category, Product, Shop, Order, OrderItem, ProductInfo
 from .serializers import (
+    CartSerializer,
     CategorySerializer,
     ContactSerializer,
     LoginSerializer,
+    OrderItemSerializer,
     ProductSerializer,
     ShopSerializer,
     UserSerializer,
     )
+
+import json
 
 
 class RegisterUser(APIView):
@@ -225,3 +230,86 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
             qs = qs.filter(category__external_id=category_id)
         # Убираем дубли, которые могут появиться из-за join по product_infos
         return qs.distinct()
+
+
+class BasketView(APIView):
+    """
+    Корзина — Order со статусом 'basket'.
+    GET — показать, POST — добавить, PUT — обновить количество, DELETE — удалить пачкой.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _get_or_create_cart(self, user):
+        # Получаем корзину пользователя или создаём новую
+        cart, _ = Order.objects.get_or_create(user=user, status='basket')
+        return cart
+
+    def _parse_items(self, raw_items):
+        # items может прийти строкой с JSON (form-data) или уже списком (raw JSON)
+        if isinstance(raw_items, str):
+            try:
+                return json.loads(raw_items)
+            except json.JSONDecodeError:
+                return None
+        return raw_items
+
+    def get(self, request):
+        # GET /basket/ — показать корзину
+        cart = self._get_or_create_cart(request.user)
+        return Response(CartSerializer(cart).data)
+
+    def post(self, request):
+        # POST /basket/ — добавить товары
+        cart = self._get_or_create_cart(request.user)
+        items = self._parse_items(request.data.get('items'))
+        if not isinstance(items, list) or not items:
+            return Response({'detail': 'Неверный формат items'}, status=status.HTTP_400_BAD_REQUEST)
+        for item in items:
+            product_info_id = item.get('product_info')
+            quantity = int(item.get('quantity', 1))
+            if not product_info_id:
+                return Response({'detail': 'Не указан product_info'}, status=status.HTTP_400_BAD_REQUEST)
+            try:
+                product_info = ProductInfo.objects.get(pk=product_info_id)
+            except ProductInfo.DoesNotExist:
+                return Response({'detail': f'Товар {product_info_id} не найден'}, status=status.HTTP_404_NOT_FOUND)
+            order_item, created = OrderItem.objects.get_or_create(
+                order=cart, product_info=product_info,
+                defaults={'quantity': quantity},
+            )
+            if not created:
+                order_item.quantity += quantity
+                order_item.save()
+        return Response(CartSerializer(cart).data, status=status.HTTP_201_CREATED)
+
+    def put(self, request):
+        # PUT /basket/ — обновить количество
+        cart = self._get_or_create_cart(request.user)
+        items = self._parse_items(request.data.get('items'))
+        if not isinstance(items, list) or not items:
+            return Response({'detail': 'Неверный формат items'}, status=status.HTTP_400_BAD_REQUEST)
+        for item in items:
+            item_id = item.get('id')
+            quantity = int(item.get('quantity', 1))
+            if not item_id:
+                return Response({'detail': 'Не указан id позиции'}, status=status.HTTP_400_BAD_REQUEST)
+            try:
+                order_item = cart.items.get(pk=item_id)
+            except OrderItem.DoesNotExist:
+                return Response({'detail': f'Позиция {item_id} не найдена'}, status=status.HTTP_404_NOT_FOUND)
+            order_item.quantity = quantity
+            order_item.save()
+        return Response(CartSerializer(cart).data, status=status.HTTP_200_OK)
+
+    def delete(self, request):
+        # DELETE /basket/ — удалить позиции пачкой
+        cart = self._get_or_create_cart(request.user)
+        raw_items = request.data.get('items')
+        if not raw_items:
+            return Response({'detail': 'Не указан items'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            ids = [int(x) for x in str(raw_items).split(',') if x.strip()]
+        except ValueError:
+            return Response({'detail': 'Неверный формат items'}, status=status.HTTP_400_BAD_REQUEST)
+        deleted, _ = cart.items.filter(id__in=ids).delete()
+        return Response({'detail': f'Удалено: {deleted}'}, status=status.HTTP_200_OK)

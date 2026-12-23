@@ -2,6 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from .views import (
+    BasketView,
     CategoryViewSet,
     ContactView,
     DetailsView,
@@ -29,5 +30,6 @@ urlpatterns = [
     path('user/details/', DetailsView.as_view(), name='details'),
     path('user/password_reset/', PasswordResetView.as_view(), name='password_reset'),
     path('user/password_reset/confirm/', PasswordResetConfirmView.as_view(), name='password_reset_confirm'),
+    path('basket/', BasketView.as_view(), name='basket'),
     path('', include(router.urls)),
 ]

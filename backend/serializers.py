@@ -1,7 +1,7 @@
 from django.contrib.auth.models import User
 from rest_framework import serializers
 
-from .models import Category, Contact, Product, ProductInfo, ProductParameter, Shop
+from .models import Category, Contact, Product, ProductInfo, ProductParameter, Shop, OrderItem, Order
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -109,3 +109,34 @@ class ProductSerializer(serializers.ModelSerializer):
             'id', 'name', 'category', 'category_name', 'model',
             'external_id', 'image', 'product_infos',
         )
+
+
+class OrderItemSerializer(serializers.ModelSerializer):
+    """Сериализатор для позиции в корзине."""
+    # Показываем название товара и цену для удобства чтения
+    product_name = serializers.CharField(source='product_info.product.name', read_only=True)
+    shop_name = serializers.CharField(source='product_info.shop.name', read_only=True)
+    price = serializers.DecimalField(
+        source='product_info.price', max_digits=10, decimal_places=2, read_only=True
+    )
+    total_price = serializers.SerializerMethodField()
+
+    class Meta:
+        model = OrderItem
+        fields = (
+            'id', 'product_info', 'product_name', 'shop_name',
+            'quantity', 'price', 'total_price',
+        )
+
+    def get_total_price(self, obj):
+        return obj.product_info.price * obj.quantity
+
+
+class CartSerializer(serializers.ModelSerializer):
+    """Сериализатор для корзины (Order со статусом basket)."""
+    items = OrderItemSerializer(many=True, read_only=True)
+    total_sum = serializers.ReadOnlyField()
+
+    class Meta:
+        model = Order
+        fields = ('id', 'items', 'total_sum', 'created_at')
