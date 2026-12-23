@@ -7,6 +7,7 @@ from .views import (
     ContactView,
     DetailsView,
     LoginView,
+    OrderView,
     PasswordResetConfirmView,
     PasswordResetView,
     ProductViewSet,
@@ -31,5 +32,6 @@ urlpatterns = [
     path('user/password_reset/', PasswordResetView.as_view(), name='password_reset'),
     path('user/password_reset/confirm/', PasswordResetConfirmView.as_view(), name='password_reset_confirm'),
     path('basket/', BasketView.as_view(), name='basket'),
+    path('order/', OrderView.as_view(), name='order'),
     path('', include(router.urls)),
 ]

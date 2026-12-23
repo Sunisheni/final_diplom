@@ -140,3 +140,22 @@ class CartSerializer(serializers.ModelSerializer):
     class Meta:
         model = Order
         fields = ('id', 'items', 'total_sum', 'created_at')
+
+
+class OrderSerializer(serializers.ModelSerializer):
+    """Сериализатор заказа (без корзины)."""
+    # Вложенные позиции заказа
+    items = OrderItemSerializer(many=True, read_only=True)
+    # Сумма заказа (свойство модели)
+    total_sum = serializers.ReadOnlyField()
+    # Контакт (адрес доставки) — читаем вложенно
+    contact = ContactSerializer(read_only=True)
+    # Человекочитаемый статус
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+
+    class Meta:
+        model = Order
+        fields = (
+            'id', 'status', 'status_display', 'contact', 'items',
+            'total_sum', 'created_at', 'updated_at',
+        )

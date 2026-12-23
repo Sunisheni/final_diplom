@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.decorators import action
 
+
 from .models import ConfirmEmailToken, Contact, Category, Product, Shop, Order, OrderItem, ProductInfo
 from .serializers import (
     CartSerializer,
@@ -15,6 +16,8 @@ from .serializers import (
     ContactSerializer,
     LoginSerializer,
     OrderItemSerializer,
+    OrderSerializer,
+    OrderItem,
     ProductSerializer,
     ShopSerializer,
     UserSerializer,
@@ -313,3 +316,54 @@ class BasketView(APIView):
             return Response({'detail': 'Неверный формат items'}, status=status.HTTP_400_BAD_REQUEST)
         deleted, _ = cart.items.filter(id__in=ids).delete()
         return Response({'detail': f'Удалено: {deleted}'}, status=status.HTTP_200_OK)
+
+
+class OrderView(APIView):
+    """
+    Заказы пользователя.
+    GET /order/ — список заказов (без корзины).
+    POST /order/ — подтвердить заказ: id корзины + contact.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        # Все заказы пользователя, кроме корзины
+        orders = Order.objects.filter(user=request.user).exclude(status='basket')
+        serializer = OrderSerializer(orders, many=True)
+        return Response(serializer.data)
+
+    def post(self, request):
+        # POST /order/ — подтвердить корзину
+        cart_id = request.data.get('id')
+        contact_id = request.data.get('contact')
+        if not cart_id or not contact_id:
+            return Response(
+                {'detail': 'Нужны id корзины и contact'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        # Ищем корзину пользователя
+        try:
+            cart = Order.objects.get(pk=cart_id, user=request.user, status='basket')
+        except Order.DoesNotExist:
+            return Response({'detail': 'Корзина не найдена'}, status=status.HTTP_404_NOT_FOUND)
+        # Проверяем, что корзина не пуста
+        if not cart.items.exists():
+            return Response({'detail': 'Корзина пуста'}, status=status.HTTP_400_BAD_REQUEST)
+        # Ищем контакт пользователя
+        try:
+            contact = Contact.objects.get(pk=contact_id, user=request.user)
+        except Contact.DoesNotExist:
+            return Response({'detail': 'Контакт не найден'}, status=status.HTTP_404_NOT_FOUND)
+        # Подтверждаем заказ: меняем статус и привязываем контакт
+        cart.status = 'new'
+        cart.contact = contact
+        cart.save()
+        # Отправляем письмо клиенту (консольный backend — видно в терминале)
+        send_mail(
+            'Заказ подтверждён',
+            f'Ваш заказ #{cart.id} подтверждён. Сумма: {cart.total_sum}',
+            'noreply@retail.local',
+            [request.user.email],
+            fail_silently=True,
+        )
+        return Response(OrderSerializer(cart).data, status=status.HTTP_201_CREATED)
