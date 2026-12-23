@@ -1,6 +1,6 @@
+import secrets
 from django.contrib.auth.models import User
 from django.db import models
-import secrets
 
 
 class Shop(models.Model):
@@ -15,7 +15,6 @@ class Shop(models.Model):
         User, on_delete=models.CASCADE, null=True, blank=True,
         related_name='shop', verbose_name='Пользователь'
     )
-
 
     class Meta:
         verbose_name = 'Магазин'

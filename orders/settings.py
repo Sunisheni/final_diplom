@@ -117,7 +117,7 @@ STATIC_URL = 'static/'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# Используем Token-аутенфикацию
+# Используем Token-аутентификацию
 # По умолчанию требуем авторизацию для всех эндпоинтов
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': ['rest_framework.authentication.TokenAuthentication'],

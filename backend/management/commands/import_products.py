@@ -73,4 +73,4 @@ class Command(BaseCommand):
                     defaults={'value': str(param_value)}
                 )
 
-        self.stdout.write(self.style.SUCCESS('Импорт успешно завершен!'))
+        self.stdout.write(self.style.SUCCESS('Импорт успешно завершён!'))

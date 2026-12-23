@@ -9,7 +9,7 @@ from rest_framework.views import APIView
 from django.core.management import call_command
 from django.core.validators import URLValidator
 from django.core.exceptions import ValidationError
-
+import json
 
 from .models import ConfirmEmailToken, Contact, Category, Product, Shop, Order, OrderItem, ProductInfo
 from .serializers import (
@@ -17,16 +17,12 @@ from .serializers import (
     CategorySerializer,
     ContactSerializer,
     LoginSerializer,
-    OrderItemSerializer,
     OrderSerializer,
-    OrderItem,
     ProductSerializer,
     PartnerOrderSerializer,
     ShopSerializer,
     UserSerializer,
     )
-
-import json
 
 
 class RegisterUser(APIView):
