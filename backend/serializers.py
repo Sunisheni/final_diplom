@@ -159,3 +159,45 @@ class OrderSerializer(serializers.ModelSerializer):
             'id', 'status', 'status_display', 'contact', 'items',
             'total_sum', 'created_at', 'updated_at',
         )
+
+
+class PartnerOrderItemSerializer(serializers.ModelSerializer):
+    """Позиция заказа глазами поставщика (только его товары)."""
+    product_name = serializers.CharField(source='product_info.product.name', read_only=True)
+    price = serializers.DecimalField(
+        source='product_info.price', max_digits=10, decimal_places=2, read_only=True
+    )
+    total_price = serializers.SerializerMethodField()
+
+    class Meta:
+        model = OrderItem
+        fields = ('id', 'product_info', 'product_name', 'quantity', 'price', 'total_price')
+
+    def get_total_price(self, obj):
+        return obj.product_info.price * obj.quantity
+
+
+class PartnerOrderSerializer(serializers.ModelSerializer):
+    """Заказ глазами поставщика: только его позиции и сумма по ним."""
+    items = serializers.SerializerMethodField()
+    total_sum = serializers.SerializerMethodField()
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    contact = ContactSerializer(read_only=True)
+
+    class Meta:
+        model = Order
+        fields = ('id', 'status', 'status_display', 'contact', 'items', 'total_sum', 'created_at', 'updated_at')
+
+    def get_items(self, obj):
+        # Только позиции, относящиеся к магазину текущего поставщика
+        shop = self.context.get('shop')
+        items = obj.items.filter(product_info__shop=shop)
+        return PartnerOrderItemSerializer(items, many=True).data
+
+    def get_total_sum(self, obj):
+        # Сумма только по позициям этого поставщика
+        shop = self.context.get('shop')
+        return sum(
+            item.product_info.price * item.quantity
+            for item in obj.items.filter(product_info__shop=shop)
+        )

@@ -6,7 +6,9 @@ from rest_framework.authtoken.models import Token
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework.decorators import action
+from django.core.management import call_command
+from django.core.validators import URLValidator
+from django.core.exceptions import ValidationError
 
 
 from .models import ConfirmEmailToken, Contact, Category, Product, Shop, Order, OrderItem, ProductInfo
@@ -19,6 +21,7 @@ from .serializers import (
     OrderSerializer,
     OrderItem,
     ProductSerializer,
+    PartnerOrderSerializer,
     ShopSerializer,
     UserSerializer,
     )
@@ -367,3 +370,76 @@ class OrderView(APIView):
             fail_silently=True,
         )
         return Response(OrderSerializer(cart).data, status=status.HTTP_201_CREATED)
+
+
+class PartnerUpdate(APIView):
+    """Обновление прайса поставщика по URL (импорт YAML)."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        # Проверяем, что пользователь — поставщик (у него есть магазин)
+        if not Shop.objects.filter(user=request.user).exists():
+            return Response({'detail': 'Только для магазинов'}, status=status.HTTP_403_FORBIDDEN)
+        url = request.data.get('url')
+        if not url:
+            return Response({'detail': 'Не указан url'}, status=status.HTTP_400_BAD_REQUEST)
+        # Валидируем URL
+        validator = URLValidator()
+        try:
+            validator(url)
+        except ValidationError:
+            return Response({'detail': 'Неверный URL'}, status=status.HTTP_400_BAD_REQUEST)
+        # Запускаем существующую management-команду импорта
+        try:
+            call_command('import_products', url)
+        except Exception as e:
+            return Response({'detail': f'Ошибка импорта: {e}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        # Привязываем магазин к пользователю, если он ещё не привязан.
+        # Ищем магазин без владельца и отдаём его текущему поставщику.
+        shop = Shop.objects.filter(user__isnull=True).first()
+        if shop:
+            shop.user = request.user
+            shop.save()
+
+        return Response({'status': True}, status=status.HTTP_200_OK)
+
+
+class PartnerState(APIView):
+    """Статус приёма заказов: GET — получить, POST — включить/выключить."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        try:
+            shop = Shop.objects.get(user=request.user)
+        except Shop.DoesNotExist:
+            return Response({'detail': 'Магазин не найден'}, status=status.HTTP_404_NOT_FOUND)
+        return Response({'state': shop.state}, status=status.HTTP_200_OK)
+
+    def post(self, request):
+        try:
+            shop = Shop.objects.get(user=request.user)
+        except Shop.DoesNotExist:
+            return Response({'detail': 'Магазин не найден'}, status=status.HTTP_404_NOT_FOUND)
+        state = request.data.get('state')
+        if state not in ('on', 'off'):
+            return Response({'detail': 'state должен быть on или off'}, status=status.HTTP_400_BAD_REQUEST)
+        shop.state = (state == 'on')
+        shop.save()
+        return Response({'state': shop.state}, status=status.HTTP_200_OK)
+
+
+class PartnerOrders(APIView):
+    """Заказы, содержащие товары текущего поставщика."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        try:
+            shop = Shop.objects.get(user=request.user)
+        except Shop.DoesNotExist:
+            return Response({'detail': 'Магазин не найден'}, status=status.HTTP_404_NOT_FOUND)
+        # Заказы (не корзины), где есть позиции этого магазина
+        orders = Order.objects.filter(
+            items__product_info__shop=shop
+        ).exclude(status='basket').distinct()
+        serializer = PartnerOrderSerializer(orders, many=True, context={'shop': shop})
+        return Response(serializer.data, status=status.HTTP_200_OK)
