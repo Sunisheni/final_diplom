@@ -1,17 +1,26 @@
-from .views import RegisterUser, LoginView
-from django.urls import path, include
+from django.urls import include, path
 from rest_framework.routers import DefaultRouter
-from .views import RegisterUser, LoginView, ContactView
 
-# Создаем роутер и регистрируем наш ViewSet
+from .views import (
+    ContactView,
+    DetailsView,
+    LoginView,
+    PasswordResetConfirmView,
+    PasswordResetView,
+    RegisterConfirm,
+    RegisterUser,
+)
+
 router = DefaultRouter()
-router.register(r'contacts', ContactView, basename='contacts')
+# Контакты — под user/contact, как в Postman
+router.register(r'user/contact', ContactView, basename='contact')
 
 urlpatterns = [
-    path('register/', RegisterUser.as_view(), name='register'),
-    path('login/', LoginView.as_view(), name='login'),
-
-    # Маршруты ViewSet (контакты)
+    path('user/register/', RegisterUser.as_view(), name='register'),
+    path('user/register/confirm/', RegisterConfirm.as_view(), name='register_confirm'),
+    path('user/login/', LoginView.as_view(), name='login'),
+    path('user/details/', DetailsView.as_view(), name='details'),
+    path('user/password_reset/', PasswordResetView.as_view(), name='password_reset'),
+    path('user/password_reset/confirm/', PasswordResetConfirmView.as_view(), name='password_reset_confirm'),
     path('', include(router.urls)),
 ]
-

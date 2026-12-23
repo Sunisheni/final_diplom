@@ -1,5 +1,6 @@
 from django.contrib.auth.models import User
 from django.db import models
+import secrets
 
 
 class Shop(models.Model):
@@ -8,6 +9,13 @@ class Shop(models.Model):
     url = models.URLField(null=True, blank=True, verbose_name='Ссылка на прайс')
     # Поставщик может включать/отключать приём заказов
     state = models.BooleanField(default=True, verbose_name='Приём заказов')
+    # Поставщик — пользователь, которому принадлежит магазин.
+    # Наличие связи = роль «поставщик» (отдельное поле type не нужно).
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, null=True, blank=True,
+        related_name='shop', verbose_name='Пользователь'
+    )
+
 
     class Meta:
         verbose_name = 'Магазин'
@@ -206,3 +214,26 @@ class OrderItem(models.Model):
     def total_price(self):
         """Сумма по позиции: цена × количество."""
         return self.product_info.price * self.quantity
+
+
+class ConfirmEmailToken(models.Model):
+    """Токен подтверждения email. Создаётся при регистрации, живёт до подтверждения."""
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE,
+        related_name='confirm_email_tokens', verbose_name='Пользователь'
+    )
+    key = models.CharField(max_length=64, unique=True, blank=True, verbose_name='Ключ')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Дата создания')
+
+    class Meta:
+        verbose_name = 'Токен подтверждения Email'
+        verbose_name_plural = 'Токены подтверждения Email'
+
+    def save(self, *args, **kwargs):
+        # Если ключ не задан — генерируем случайный
+        if not self.key:
+            self.key = secrets.token_hex(16)
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f'Токен для {self.user.email}'
