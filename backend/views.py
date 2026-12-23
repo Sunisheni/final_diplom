@@ -7,12 +7,15 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import ConfirmEmailToken, Contact
+from .models import ConfirmEmailToken, Contact, Category, Product, Shop
 from .serializers import (
+    CategorySerializer,
     ContactSerializer,
     LoginSerializer,
+    ProductSerializer,
+    ShopSerializer,
     UserSerializer,
-)
+    )
 
 
 class RegisterUser(APIView):
@@ -181,3 +184,44 @@ class PasswordResetConfirmView(APIView):
         user.save()
         token.delete()
         return Response({'detail': 'Пароль изменён'}, status=status.HTTP_200_OK)
+
+
+class ShopViewSet(viewsets.ReadOnlyModelViewSet):
+    """Список магазинов (только чтение)."""
+    queryset = Shop.objects.all()
+    serializer_class = ShopSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+
+class CategoryViewSet(viewsets.ReadOnlyModelViewSet):
+    """Список категорий (только чтение)."""
+    queryset = Category.objects.all()
+    serializer_class = CategorySerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+
+class ProductViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    Каталог товаров.
+    GET /api/v1/products/ — список с фильтрами shop_id и category_id.
+    GET /api/v1/products/<id>/ — карточка товара.
+    """
+    serializer_class = ProductSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        # Базовый queryset с предзагрузкой связей (чтобы не было N+1)
+        qs = Product.objects.select_related('category').prefetch_related(
+            'product_infos__shop', 'product_infos__parameters__parameter'
+        )
+        params = self.request.query_params
+        shop_id = params.get('shop_id')
+        category_id = params.get('category_id')
+        # Фильтр по внутреннему id магазина (через ProductInfo)
+        if shop_id:
+            qs = qs.filter(product_infos__shop_id=shop_id)
+        # Фильтр по внешнему id категории (из YAML, например 224)
+        if category_id:
+            qs = qs.filter(category__external_id=category_id)
+        # Убираем дубли, которые могут появиться из-за join по product_infos
+        return qs.distinct()

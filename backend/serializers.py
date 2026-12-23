@@ -1,7 +1,7 @@
 from django.contrib.auth.models import User
 from rest_framework import serializers
 
-from .models import Contact
+from .models import Category, Contact, Product, ProductInfo, ProductParameter, Shop
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -56,3 +56,56 @@ class ContactSerializer(serializers.ModelSerializer):
         # Автоматически привязываем контакт к текущему авторизованному пользователю
         validated_data['user'] = self.context['request'].user
         return super().create(validated_data)
+
+
+class ShopSerializer(serializers.ModelSerializer):
+    """Сериализатор магазина (поставщика)."""
+
+    class Meta:
+        model = Shop
+        fields = ('id', 'name', 'url', 'state')
+
+
+class CategorySerializer(serializers.ModelSerializer):
+    """Сериализатор категории."""
+
+    class Meta:
+        model = Category
+        fields = ('id', 'name', 'external_id')
+
+
+class ProductParameterSerializer(serializers.ModelSerializer):
+    """Значение характеристики товара."""
+    name = serializers.CharField(source='parameter.name', read_only=True)
+
+    class Meta:
+        model = ProductParameter
+        fields = ('id', 'name', 'value')
+
+
+class ProductInfoSerializer(serializers.ModelSerializer):
+    """Предложение товара от конкретного магазина."""
+    shop_name = serializers.CharField(source='shop.name', read_only=True)
+    # Характеристики для этой позиции
+    parameters = ProductParameterSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = ProductInfo
+        fields = (
+            'id', 'shop', 'shop_name', 'price', 'price_rrc',
+            'quantity', 'external_id', 'parameters',
+        )
+
+
+class ProductSerializer(serializers.ModelSerializer):
+    """Карточка товара со всеми предложениями магазинов."""
+    category_name = serializers.CharField(source='category.name', read_only=True)
+    # Вложенные предложения от магазинов (цена/количество/характеристики)
+    product_infos = ProductInfoSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Product
+        fields = (
+            'id', 'name', 'category', 'category_name', 'model',
+            'external_id', 'image', 'product_infos',
+        )

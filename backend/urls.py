@@ -2,18 +2,25 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from .views import (
+    CategoryViewSet,
     ContactView,
     DetailsView,
     LoginView,
     PasswordResetConfirmView,
     PasswordResetView,
+    ProductViewSet,
     RegisterConfirm,
     RegisterUser,
+    ShopViewSet,
 )
 
 router = DefaultRouter()
 # Контакты — под user/contact, как в Postman
 router.register(r'user/contact', ContactView, basename='contact')
+# Каталог
+router.register(r'shops', ShopViewSet, basename='shops')
+router.register(r'categories', CategoryViewSet, basename='categories')
+router.register(r'products', ProductViewSet, basename='products')
 
 urlpatterns = [
     path('user/register/', RegisterUser.as_view(), name='register'),
