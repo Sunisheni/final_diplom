@@ -1,6 +1,65 @@
 import secrets
-from django.contrib.auth.models import User
+from django.contrib.auth.models import AbstractUser, BaseUserManager
+from django.utils.translation import gettext_lazy as _
 from django.db import models
+
+
+class UserManager(BaseUserManager):
+    """Менеджер для кастомной модели User (логин по email)."""
+    use_in_migrations = True
+
+    def _create_user(self, email, password, **extra_fields):
+        if not email:
+            raise ValueError('Email обязателен')
+        email = self.normalize_email(email)
+        user = self.model(email=email, **extra_fields)
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
+
+    def create_user(self, email, password=None, **extra_fields):
+        extra_fields.setdefault('is_staff', False)
+        extra_fields.setdefault('is_superuser', False)
+        return self._create_user(email, password, **extra_fields)
+
+    def create_superuser(self, email, password, **extra_fields):
+        extra_fields.setdefault('is_staff', True)
+        extra_fields.setdefault('is_superuser', True)
+        if extra_fields.get('is_staff') is not True:
+            raise ValueError('Superuser must have is_staff=True.')
+        if extra_fields.get('is_superuser') is not True:
+            raise ValueError('Superuser must have is_superuser=True.')
+        return self._create_user(email, password, **extra_fields)
+
+
+USER_TYPE_CHOICES = (
+    ('buyer', 'Покупатель'),
+    ('shop', 'Магазин'),
+)
+
+
+class User(AbstractUser):
+    """Кастомная модель пользователя: логин по email, роль, компания, должность."""
+    REQUIRED_FIELDS = []
+    objects = UserManager()
+    USERNAME_FIELD = 'email'
+    email = models.EmailField(_('email address'), unique=True)
+    company = models.CharField(max_length=40, blank=True, verbose_name='Компания')
+    position = models.CharField(max_length=40, blank=True, verbose_name='Должность')
+    type = models.CharField(
+        max_length=5, choices=USER_TYPE_CHOICES, default='buyer',
+        verbose_name='Тип пользователя',
+    )
+    # username оставляем, но он необязателен и не используется для входа
+    username = models.CharField(max_length=150, unique=True, blank=True, null=True)
+
+    class Meta:
+        verbose_name = 'Пользователь'
+        verbose_name_plural = 'Список пользователей'
+        ordering = ('email',)
+
+    def __str__(self):
+        return f'{self.first_name} {self.last_name} ({self.email})'
 
 
 class Shop(models.Model):
@@ -10,7 +69,6 @@ class Shop(models.Model):
     # Поставщик может включать/отключать приём заказов
     state = models.BooleanField(default=True, verbose_name='Приём заказов')
     # Поставщик — пользователь, которому принадлежит магазин.
-    # Наличие связи = роль «поставщик» (отдельное поле type не нужно).
     user = models.OneToOneField(
         User, on_delete=models.CASCADE, null=True, blank=True,
         related_name='shop', verbose_name='Пользователь'

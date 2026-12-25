@@ -1,5 +1,6 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
+from django_rest_passwordreset.views import reset_password_request_token, reset_password_confirm
 
 from .views import (
     BasketView,
@@ -11,8 +12,6 @@ from .views import (
     PartnerOrders,
     PartnerState,
     PartnerUpdate,
-    PasswordResetConfirmView,
-    PasswordResetView,
     ProductViewSet,
     RegisterConfirm,
     RegisterUser,
@@ -32,8 +31,8 @@ urlpatterns = [
     path('user/register/confirm/', RegisterConfirm.as_view(), name='register_confirm'),
     path('user/login/', LoginView.as_view(), name='login'),
     path('user/details/', DetailsView.as_view(), name='details'),
-    path('user/password_reset/', PasswordResetView.as_view(), name='password_reset'),
-    path('user/password_reset/confirm/', PasswordResetConfirmView.as_view(), name='password_reset_confirm'),
+    path('user/password_reset/', reset_password_request_token, name='password_reset'),
+    path('user/password_reset/confirm/', reset_password_confirm, name='password_reset_confirm'),
     path('basket/', BasketView.as_view(), name='basket'),
     path('order/', OrderView.as_view(), name='order'),
     path('partner/update/', PartnerUpdate.as_view(), name='partner_update'),

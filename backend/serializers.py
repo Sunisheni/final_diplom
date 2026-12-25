@@ -1,4 +1,4 @@
-from django.contrib.auth.models import User
+from .models import User
 from rest_framework import serializers
 
 from .models import Category, Contact, Product, ProductInfo, ProductParameter, Shop, OrderItem, Order
@@ -6,30 +6,31 @@ from .models import Category, Contact, Product, ProductInfo, ProductParameter, S
 
 class UserSerializer(serializers.ModelSerializer):
     """Сериализатор для регистрации пользователя."""
-    # Пароль только на запись — в ответ не попадает
     password = serializers.CharField(write_only=True)
 
     class Meta:
         model = User
-        # company/position из Postman не объявляем — DRF их просто отбросит
-        fields = ('id', 'first_name', 'last_name', 'email', 'password')
+        fields = (
+            'id', 'first_name', 'last_name', 'email',
+            'password', 'company', 'position', 'type',
+        )
+        read_only_fields = ('id',)
 
     def validate_email(self, value):
-        # Проверяем, что email ещё не занят
         if User.objects.filter(email=value).exists():
             raise serializers.ValidationError('Пользователь с таким email уже существует')
         return value
 
     def create(self, validated_data):
-        # Используем create_user, чтобы пароль захешировался
         user = User.objects.create_user(
-            username=validated_data['email'],
             email=validated_data['email'],
+            password=validated_data['password'],
             first_name=validated_data.get('first_name', ''),
             last_name=validated_data.get('last_name', ''),
-            password=validated_data['password'],
+            company=validated_data.get('company', ''),
+            position=validated_data.get('position', ''),
+            type=validated_data.get('type', 'buyer'),
         )
-        # Пользователь неактивен, пока не подтвердит email
         user.is_active = False
         user.save()
         return user

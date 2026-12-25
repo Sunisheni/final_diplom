@@ -1,5 +1,5 @@
 from django.contrib.auth import authenticate
-from django.contrib.auth.models import User
+from .models import User
 from django.core.mail import send_mail
 from rest_framework import permissions, status, viewsets
 from rest_framework.authtoken.models import Token
@@ -87,9 +87,9 @@ class LoginView(APIView):
         if serializer.is_valid():
             email = serializer.validated_data['email']
             password = serializer.validated_data['password']
-            # Ищем пользователя по email (так как username = email)
+            # Ищем пользователя по email (USERNAME_FIELD = 'email')
             # authenticate вернёт None и для неактивного пользователя
-            user = authenticate(username=email, password=password)
+            user = authenticate(email=email, password=password)
             if user:
                 token, _ = Token.objects.get_or_create(user=user)
                 return Response({'token': token.key}, status=status.HTTP_200_OK)
@@ -141,56 +141,6 @@ class ContactView(viewsets.ModelViewSet):
     def get_queryset(self):
         # Пользователь видит только свои контакты
         return Contact.objects.filter(user=self.request.user)
-
-
-class PasswordResetView(APIView):
-    """Запрос сброса пароля: шлём токен на email."""
-    permission_classes = [AllowAny]
-
-    def post(self, request):
-        email = request.data.get('email')
-        if not email:
-            return Response({'detail': 'Не указан email'}, status=status.HTTP_400_BAD_REQUEST)
-        try:
-            user = User.objects.get(email=email)
-        except User.DoesNotExist:
-            return Response({'detail': 'Пользователь не найден'}, status=status.HTTP_404_NOT_FOUND)
-        # Используем тот же ConfirmEmailToken как токен сброса
-        token = ConfirmEmailToken.objects.create(user=user)
-        send_mail(
-            'Сброс пароля',
-            f'Ваш токен для сброса пароля: {token.key}',
-            'noreply@retail.local',
-            [user.email],
-            fail_silently=True,
-        )
-        return Response({'detail': 'Токен отправлен на email'}, status=status.HTTP_200_OK)
-
-
-class PasswordResetConfirmView(APIView):
-    """Подтверждение сброса: email + token + password."""
-    permission_classes = [AllowAny]
-
-    def post(self, request):
-        email = request.data.get('email')
-        token_key = request.data.get('token')
-        password = request.data.get('password')
-        if not all([email, token_key, password]):
-            return Response(
-                {'detail': 'Нужны email, token, password'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        try:
-            user = User.objects.get(email=email)
-        except User.DoesNotExist:
-            return Response({'detail': 'Пользователь не найден'}, status=status.HTTP_404_NOT_FOUND)
-        token = ConfirmEmailToken.objects.filter(user=user, key=token_key).first()
-        if not token:
-            return Response({'detail': 'Неверный токен'}, status=status.HTTP_400_BAD_REQUEST)
-        user.set_password(password)
-        user.save()
-        token.delete()
-        return Response({'detail': 'Пароль изменён'}, status=status.HTTP_200_OK)
 
 
 class ShopViewSet(viewsets.ReadOnlyModelViewSet):
@@ -365,6 +315,17 @@ class OrderView(APIView):
             [request.user.email],
             fail_silently=True,
         )
+        # Отправляем уведомление администратору
+        from django.conf import settings as _settings
+        admin_email = getattr(_settings, 'ADMIN_EMAIL', 'admin@retail.local')
+        send_mail(
+            'Новый заказ',
+            f'Создан заказ #{cart.id}. Клиент: {request.user.email}. Сумма: {cart.total_sum}',
+            'noreply@retail.local',
+            [admin_email],
+            fail_silently=True,
+        )
+
         return Response(OrderSerializer(cart).data, status=status.HTTP_201_CREATED)
 
 
@@ -373,30 +334,21 @@ class PartnerUpdate(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
-        # Проверяем, что пользователь — поставщик (у него есть магазин)
-        if not Shop.objects.filter(user=request.user).exists():
+        if request.user.type != 'shop':
             return Response({'detail': 'Только для магазинов'}, status=status.HTTP_403_FORBIDDEN)
         url = request.data.get('url')
         if not url:
             return Response({'detail': 'Не указан url'}, status=status.HTTP_400_BAD_REQUEST)
-        # Валидируем URL
         validator = URLValidator()
         try:
             validator(url)
         except ValidationError:
             return Response({'detail': 'Неверный URL'}, status=status.HTTP_400_BAD_REQUEST)
-        # Запускаем существующую management-команду импорта
         try:
-            call_command('import_products', url)
+            # Передаём email текущего поставщика — команда привяжет магазин
+            call_command('import_products', url, user=request.user.email)
         except Exception as e:
             return Response({'detail': f'Ошибка импорта: {e}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-        # Привязываем магазин к пользователю, если он ещё не привязан.
-        # Ищем магазин без владельца и отдаём его текущему поставщику.
-        shop = Shop.objects.filter(user__isnull=True).first()
-        if shop:
-            shop.user = request.user
-            shop.save()
-
         return Response({'status': True}, status=status.HTTP_200_OK)
 
 
@@ -405,6 +357,8 @@ class PartnerState(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
+        if request.user.type != 'shop':
+            return Response({'detail': 'Только для магазинов'}, status=status.HTTP_403_FORBIDDEN)
         try:
             shop = Shop.objects.get(user=request.user)
         except Shop.DoesNotExist:
@@ -412,6 +366,8 @@ class PartnerState(APIView):
         return Response({'state': shop.state}, status=status.HTTP_200_OK)
 
     def post(self, request):
+        if request.user.type != 'shop':
+            return Response({'detail': 'Только для магазинов'}, status=status.HTTP_403_FORBIDDEN)
         try:
             shop = Shop.objects.get(user=request.user)
         except Shop.DoesNotExist:
@@ -429,6 +385,8 @@ class PartnerOrders(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
+        if request.user.type != 'shop':
+            return Response({'detail': 'Только для магазинов'}, status=status.HTTP_403_FORBIDDEN)
         try:
             shop = Shop.objects.get(user=request.user)
         except Shop.DoesNotExist:

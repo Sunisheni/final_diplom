@@ -41,10 +41,13 @@ INSTALLED_APPS = [
     # Сторонние библиотеки
     'rest_framework',
     'rest_framework.authtoken',
+    'django_rest_passwordreset',
 
     # Наши приложения
     'backend',
 ]
+
+AUTH_USER_MODEL = 'backend.User'
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -133,3 +136,5 @@ EMAIL_BACKEND = os.getenv(
     'django.core.mail.backends.console.EmailBackend'
 )
 DEFAULT_FROM_EMAIL = 'noreply@retail.local'
+
+ADMIN_EMAIL = os.getenv('ADMIN_EMAIL', 'admin@retail.local')
